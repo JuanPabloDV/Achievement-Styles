@@ -40,7 +40,7 @@ PlayStation data is looked up through PSN Trophy Leaders, and Xbox data through 
 
 Requires Windows and [Millennium for Steam](https://steambrew.app/).
 
-1. Download and extract the release archive.
+1. Download [`trophy-styles.star`](https://github.com/lokalizator-repo/Achievement-Styles/releases/latest/download/trophy-styles.star) from the latest release.
 2. Close Steam completely.
 3. Copy `trophy-styles.star` into `<Steam install>/millennium/plugins`.
 4. Start Steam and enable **Achievement Styles** in Millennium's plugin settings.
@@ -54,7 +54,7 @@ Open the plugin settings to choose a style. Changes save automatically. The **Pr
 - Completion notifications are extra popups, not new Steam achievements.
 - Steam updates can require a plugin update.
 
-Asset credits are in `NOTICE.md` in the release archive and `resources/NOTICE.md` in the source tree.
+See [asset credits](resources/NOTICE.md) and [third-party licenses](resources/THIRD-PARTY-LICENSES.txt).
 
 ## Development
 
@@ -64,4 +64,4 @@ npm run types
 npm run build
 ```
 
-`npm run check` checks TypeScript. `npm test` runs the tests and requires Google Chrome and a local Steam installation. Set `TROPHY_STEAM_BUNDLE` to your `steamui/sp.js` path if Steam is outside the default Windows directory.
+`npm run check` checks TypeScript. `npm test` runs the tests and requires Google Chrome and a local Steam installation. Set `TROPHY_STEAM_BUNDLE` to your `steamui` directory if Steam is outside the default Windows directory.
