@@ -16,10 +16,12 @@ for (const [from, name] of [
   ['resources/THIRD-PARTY-LICENSES.txt', 'THIRD-PARTY-LICENSES.txt'],
 ]) await cp(from, join(destination, name));
 
+await cp('screenshots', join(destination, 'screenshots'), { recursive: true });
+
 const excluded = new Set([
   'start-steam.ps1', 'extract-xbox-console.py',
 ]);
-for (const directory of ['frontend', 'backend', 'resources', 'scripts', 'tests', 'preview']) {
+for (const directory of ['frontend', 'backend', 'resources', 'scripts', 'tests', 'preview', 'screenshots']) {
   await cp(directory, join(source, directory), {
     recursive: true,
     filter: file => !excluded.has(file.split(/[\\/]/).at(-1)),

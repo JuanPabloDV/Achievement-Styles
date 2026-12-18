@@ -57,17 +57,22 @@ for (let i = 0; i < blob.readUInt32LE(0); i++) {
   offset += dataLength;
 }
 
-test('the actual STAR contains only six packed sounds and restores every WAV byte for byte', async () => {
-  assert.equal(entries.length, 6);
+const licensePath = 'resources/THIRD-PARTY-LICENSES.txt';
+const sounds = entries.filter(entry => entry.name !== licensePath);
+
+test('the STAR includes the third-party licenses and restores all six WAV files byte for byte', async () => {
+  assert.equal(entries.length, 7);
+  assert.deepEqual(entries.find(entry => entry.name === licensePath)?.bytes, await readFile(licensePath));
+  assert.equal(sounds.length, 6);
   let originalSize = 0;
-  for (const { name, bytes } of entries) {
+  for (const { name, bytes } of sounds) {
     assert.match(name, /^resources\/packed\/(?:xbox\/)?[a-z0-9-]+\.wav\.gz$/);
     const original = await readFile(name.replace('resources/packed/', 'resources/').slice(0, -3));
     assert.deepEqual(gunzipSync(bytes), original, name);
     assert.deepEqual(bytes, await readFile(name), name);
     originalSize += original.length;
   }
-  assert.ok(entries.reduce((sum, item) => sum + item.bytes.length, 0) < originalSize * 0.75);
+  assert.ok(sounds.reduce((sum, item) => sum + item.bytes.length, 0) < originalSize * 0.75);
   assert.ok(star.length < 18_000_000, `Package grew to ${star.length} bytes`);
 });
 
@@ -76,7 +81,7 @@ test('Chromium restores packed sounds, rejects corrupt gzip and accepts legacy a
   try {
     const page = await browser.newPage();
     await page.addScriptTag({ content: source });
-    for (const { name, bytes } of entries) {
+    for (const { name, bytes } of sounds) {
       const original = await readFile(name.replace('resources/packed/', 'resources/').slice(0, -3));
       const encoded = bytes.toString('base64');
       const restored = await page.evaluate(async ({ encoded, audio }) => {
