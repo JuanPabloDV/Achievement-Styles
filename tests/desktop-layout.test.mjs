@@ -5,7 +5,7 @@ import { existsSync } from 'node:fs';
 import { test } from 'node:test';
 import vm from 'node:vm';
 import { build } from 'esbuild';
-import { applySteamPatches } from '../scripts/steam-patches.mjs';
+import { applySteamPatches, checkSteamModule } from '../scripts/steam-patches.mjs';
 
 const compiled = await build({ stdin: { contents: "export { updatePresentation } from './frontend/presentation'; export * from './frontend/desktop-layout'; export * from './frontend/monitor-scale';", resolveDir: process.cwd() }, bundle: true, write: false, format: 'esm' });
 const layout = await import(`data:text/javascript;base64,${Buffer.from(compiled.outputFiles[0].text).toString('base64')}`);
@@ -73,24 +73,24 @@ const steamFile = steamBundle;
 test('actual Steam window creator and movement loop use PS5 bounds only for matching notifications', { skip: !existsSync(steamFile) }, async () => {
   const source = await readFile(steamFile, 'utf8');
   const backend = await readFile('backend/main.lua', 'utf8');
-  const patched = applySteamPatches(source, backend).source;
+  const patched = applySteamPatches(source, backend, steamFile).source;
   const brokenBackend = backend.replace('\\3 const trophyPosition', '\\3const trophyPosition');
   assert.notEqual(brokenBackend, backend);
-  assert.throws(() => new vm.Script(applySteamPatches(source, brokenBackend).source), SyntaxError);
-  new vm.Script(patched);
+  assert.throws(() => checkSteamModule(applySteamPatches(source, brokenBackend).source), SyntaxError);
+  checkSteamModule(patched);
   const creatorPattern = /function (\w+)\(\w+\)\{let\{appid:\w+,notification:\w+,onDismiss:\w+,registerPopup:[\s\S]*?:null\}/;
   const creator = patched.match(creatorPattern);
   assert.ok(creator);
   const created = [];
   const context = {
-    __trophyStyles: { notification: layout },
-    a: { useCallback: fn => fn }, h: { $2: () => ({ params: {} }) },
-    w: { xW: () => 66 }, M: { W: { EBrowserType_DirectHWND_Borderless: 4 } },
-    Y: { yq: () => 0, Dr: { Notification: 1 }, Wf: { Composited: 256, Hidden: 2, ApplyBrowserScaleToDimensions: 4096 } },
-    H: { OJ: (name, options) => { created.push(options); return { popup: null, element: null }; } },
-    A: () => ({ DesktopToastContainer: 'native-container' }), ae: 283,
+    PLUGIN_LIST: { 'local.trophy-styles': { notification: layout } },
+    q: { useCallback: fn => fn }, JM: () => ({ params: {} }),
+    sNi: () => 66, no: { EBrowserType_DirectHWND_Borderless: 4 },
+    ds: () => 0, bs: { Notification: 1 }, Ko: { Composited: 256, Hidden: 2, ApplyBrowserScaleToDimensions: 4096 },
+    ws: (name, options) => { created.push(options); return { popup: null, element: null }; },
+    bzi: 'native-container', Q4: 283,
   };
-  vm.runInNewContext(`${creator[0]};globalThis.createToast=${creator[1]}`.replace(/\b(v|L|m|R|h|Ae)\b/g, name => ({ v: 'h', L: 'M', m: 'w', R: 'Y', h: 'A', Ae: 'ae' })[name]), context);
+  vm.runInNewContext(`${creator[0]};globalThis.createToast=${creator[1]}`, context);
   context.createToast({ notification: sample });
   context.createToast({ notification: { data: {} } });
   assert.equal(created[0].dimensions.width, 680);
@@ -105,13 +105,13 @@ test('actual Steam window creator and movement loop use PS5 bounds only for matc
   layout.setDesktopHeight(1440);
   const overlayMonitor = { m_usable: { m_nLeft: 0, m_nTop: 0, m_nWidth: 1920, m_nHeight: 1080 }, m_full: { m_nHeight: 1080 } };
   const stackContext = {
-    __trophyStyles: { notification: { ...layout, setOverlayMonitor: layout.setOverlayMonitor } },
-    a: { useRef: value => ({ current: value }), useEffect() {} },
-    h: { $2: () => ({ NotificationPosition: {} }) }, c: { q3: fn => fn() }, V: () => [[], () => {}],
-    B: { hi: () => overlayMonitor, OU() {}, a5() {}, W_() {}, Ad: { IsDebugEnabled: () => false } },
-    e: { jsx: (_type, props) => props, Fragment: 'fragment' },
+    PLUGIN_LIST: { 'local.trophy-styles': { notification: layout } },
+    q: { useRef: value => ({ current: value }), useEffect() {} },
+    JM: () => ({ NotificationPosition: {} }), K: fn => fn(), Dzi: () => [[], () => {}],
+    vRi: () => overlayMonitor, U4() {}, gRi() {}, W4() {},
+    Y: { jsx: (_type, props) => props, Fragment: 'fragment' },
   };
-  vm.runInNewContext(`${stack[0]};globalThis.renderStack=${stack[1]}`.replace(/\b(v|d|ie)\b/g, name => ({ v: 'h', d: 'c', ie: 'V' })[name]), stackContext);
+  vm.runInNewContext(`${stack[0]};globalThis.renderStack=${stack[1]}`, stackContext);
   stackContext.renderStack({ appid: 42, notifications: [], onDismiss() {} });
   const gameToast = { data: { className: 'trophy-styles-test-toast', contentClassName: 'scaled-native' } };
   context.createToast({ notification: gameToast, appid: 42 });
@@ -119,34 +119,40 @@ test('actual Steam window creator and movement loop use PS5 bounds only for matc
   assert.equal(created[2].dimensions.height, 102);
   assert.equal(layout.desktopSize(gameToast).height, 102);
 
-  const movementPattern = /function ([\w$]+)\(\w+,\w+,\w+\)\{let \w+=\(0,\w+\.Pr\)\(\),[\s\S]*?PlayNotificationSound\(\w+\.m_notification\)\}/;
+  const movementPattern = /function ([\w$]+)\(\w+,\w+,\w+\)\{let \w+=\w+\(\),\w+=performance\.now\(\);for\(let \w+ of \w+\)\w+\.m_eState==3[\s\S]*?PlayNotificationSound\(\w+\.m_notification\)\}/;
   const nativeMovement = source.match(movementPattern);
   const ps5Movement = patched.match(movementPattern);
   assert.ok(nativeMovement && ps5Movement);
-  function move(code) {
-    const positions = [];
-    const notifications = [sample, { data: {} }];
-    const records = notifications.map((notification, index) => ({
-      m_notification: { ...notification, nToastDurationMS: 5000 },
-      m_nToastHeight: index === 0 ? 136 : 66,
-      m_eState: 2, m_flLastEventTime: 0,
-      m_popup: { SteamClient: { Window: { MoveTo: (...args) => { positions[index] = args; } } } },
-    }));
+  function move(code, bundle) {
+    const positions = [], sizes = [];
+    let records = [];
     const sandbox = {
-      __trophyStyles: { notification: layout },
-      performance: { now: () => 100 }, v: { Pr: () => false },
-      B: { Tj() {} }, J: { wT: (condition, message) => assert.ok(condition, message) },
-      y: { WU6: { k_EPositionTopLeft: 0, k_EPositionTopRight: 1, k_EPositionBottomLeft: 2, k_EPositionBottomRight: 3 } },
-      R: 300, Z: 300, he: 0, ae: 283,
+      PLUGIN_LIST: { 'local.trophy-styles': { notification: layout } },
+      performance: { now: () => 100 }, oe: () => false,
+      hRi() {}, rn: (condition, message) => assert.ok(condition, message),
+      h: { k_EPositionTopLeft: 0, k_EPositionTopRight: 1, k_EPositionBottomLeft: 2, k_EPositionBottomRight: 3 },
+      Szi: 300, Czi: 300, wzi: 0, Q4: 283, sNi: () => 66,
+      q: { useState: () => [records, fn => { records = fn(records); }], useCallback: fn => fn },
     };
-    vm.runInNewContext(`${code[0]};globalThis.moveToasts=${code[1]}`.replace(/\b(O|ee|p|G|k|_|Ae|c)\b/g, name => ({ O: 'v', ee: 'J', p: 'y', G: 'Z', k: 'R', _: 'he', Ae: 'ae', c: 'u' })[name]), sandbox);
+    const register = bundle.match(/function (\w+)\(\)\{let\[\w+,\w+\]=\w+\.useState\(\[\]\);return\[[^;]+?m_notification:[\s\S]*?\]\)\]\}/);
+    assert.ok(register);
+    vm.runInNewContext(`${register[0]};globalThis.add=${register[1]}()[1];${code[0]};globalThis.moveToasts=${code[1]}`, sandbox);
+    [sample, { data: {} }].forEach((notification, index) => {
+      sandbox.add({ ...notification, nToastDurationMS: 5000 }, { SteamClient: { Window: {
+        MoveTo: (...args) => { positions[index] = args; },
+        ResizeTo: (...args) => { sizes[index] = args; },
+      } } });
+      records[index].m_eState = 2;
+    });
     sandbox.moveToasts(records, monitor, { position: 3, horizontalInset: 8, verticalInset: 8 });
-    return positions;
+    return { positions, sizes };
   }
-  const original = move(nativeMovement);
-  const changed = move(ps5Movement);
-  assert.deepEqual(changed[0], [1216, 24, 1.5]);
-  assert.deepEqual(changed[1], original[1]);
+  const original = move(nativeMovement, source);
+  const changed = move(ps5Movement, patched);
+  assert.deepEqual(changed.positions[0], [1216, 24, 1.5]);
+  assert.deepEqual(changed.sizes[0], [680, 136, 1.5]);
+  assert.deepEqual(changed.positions[1], original.positions[1]);
+  assert.deepEqual(changed.sizes[1], original.sizes[1]);
 });
 
 test('PS4 has its own edge anchor, screen-relative size and immutable popup style', () => {

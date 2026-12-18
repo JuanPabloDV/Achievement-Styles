@@ -79,31 +79,36 @@ test('patched Steam admission loop displays and sounds achievements one at a tim
   const source = await readFile(steamBundle, 'utf8');
   const backend = await readFile('backend/main.lua', 'utf8');
   const patched = applySteamPatches(source, backend).source;
-  const predicate = patched.match(/function (\w+)\((\w+)\)\{return globalThis\.__trophyStyles\?\.notification\?\.displayAlone[\s\S]*?displayToastAlone===!0\)\}/);
+  const predicate = patched.match(/function (\w+)\((\w+)\)\{return globalThis\.PLUGIN_LIST\?\.\["local\.trophy-styles"\]\?\.notification\?\.displayAlone[\s\S]*?displayToastAlone===!0\)\}/);
   assert.ok(predicate);
-  const start = patched.indexOf('BAnyToastDisplayAlone(');
+  const start = patched.search(/BAnyToastDisplayAlone\(\w+\)\{/);
   const methods = patched.slice(start, patched.indexOf('ClearAllToastNotifications()', start));
   const call = patched.indexOf('.PopNextToastNotification(');
   const admissionStart = patched.lastIndexOf('function ', call);
   const admission = patched.slice(admissionStart, patched.indexOf('function ', call));
   const name = admission.match(/^function (\w+)/)[1];
-  const sound = source.match(/function (\w+)\((\w+)\)\{\w+\.useEffect\(\(\)=>\{\2&&\w+\.Tu\.PlayNotificationSound\(\2\)\},\[\2\]\)\}/);
+  const sound = source.match(/function (\w+)\((\w+)\)\{\w+\.useEffect\(\(\)=>\{\2&&\w+\.PlayNotificationSound\(\2\)\},\[\2\]\)\}/);
   assert.ok(sound);
   let active = [];
   const played = [];
   const sandbox = {
-    __trophyStyles: { notification: timing }, Ue: { 1: { displayToastAlone: false }, 2: { displayToastAlone: true } },
-    a: { useState: () => [active, fn => { active = fn(active); }], useEffect: fn => fn(), useCallback: fn => fn },
-    Q: { u6: () => false }, Ht: () => false, steamQuery: () => false,
-    u: { PU: () => false, lf: () => null, $S: () => 0 },
-    B: { a5() {}, OU: () => 0, W_: x => x, $v: x => x },
-    s: { il: (items, item) => items.filter(value => value !== item) }, J: { wT: value => assert.ok(value) },
+    PLUGIN_LIST: { 'local.trophy-styles': { notification: timing } }, C8: { 1: { displayToastAlone: false }, 2: { displayToastAlone: true } },
+    q: { useState: () => [active, value => { active = value; }], useRef: current => ({ current }), useEffect: fn => fn(), useCallback: fn => fn },
+    H5: () => false, Gzi: () => false, ssa: () => false, Qoa: () => null, Wzi: () => false,
+    Zoa: () => null,
+    U4() {}, W4: x => x,
+    ree: (items, item) => items.filter(value => value !== item), rn: value => assert.ok(value),
   };
-  vm.runInNewContext(`${predicate[0]};globalThis.store=new(class {${methods}DispatchNextToast(){}SetContextRenderingToast(){}ClearAllToastNotifications(){}});${admission};${sound[0]};globalThis.admit=${name};globalThis.play=${sound[1]}`.replace(/\b(V|Re|st|c|ee|lt)\b/g, name => ({ V: 'Q', Re: 'Ht', st: 'steamQuery', c: 'u', ee: 'J', lt: 'Ue' })[name]), sandbox);
+  vm.runInNewContext(`${predicate[0]};globalThis.store=new(class {${methods}DispatchNextToast(){}SetContextRenderingToast(){}ClearAllToastNotifications(){}});${admission};${sound[0]};globalThis.admit=${name};globalThis.play=${sound[1]}`, sandbox);
   const store = sandbox.store;
   store.m_mapAppOverlayToasts = new Map();
   store.PlayNotificationSound = toast => played.push(toast.data.achievement_id());
-  sandbox.u.Tu = store;
+  sandbox.D8 = store;
+  store.m_rgNotificationToasts = [];
+  const plugins = sandbox.PLUGIN_LIST;
+  delete sandbox.PLUGIN_LIST;
+  assert.equal(sandbox.admit(0, true, false, 3)[0].length, 0);
+  sandbox.PLUGIN_LIST = plugins;
   timing.setStyleEnabled(true);
   store.m_rgNotificationToasts = ['first', 'second', 'third'].map(notification);
   const mounted = new Set();
@@ -151,7 +156,7 @@ test('native entry normalizes SDK notification IDs while preserving existing IDs
   const patch = applySteamPatches(source, backend).changes.find(change => change.before.startsWith('ProcessNotification('));
   assert.ok(patch);
   const header = patch.after.match(/^ProcessNotification\((\w+),(\w+),(\w+)\)\{[\s\S]*?prepareNotification\?\.\(\2\);/)[0];
-  const store = vm.runInNewContext(`({${header}}})`, { __trophyStyles: { notification: timing } });
+  const store = vm.runInNewContext(`({${header}}})`, { PLUGIN_LIST: { 'local.trophy-styles': { notification: timing } } });
   const events = [100, 101, 102].map(nNotificationID => ({ nNotificationID, data: { className: 'trophy-styles-test-toast' } }));
   for (const event of events) store.ProcessNotification({}, event, 0);
   assert.deepEqual(events.map(event => event.notificationID), [100, 101, 102]);
@@ -165,19 +170,17 @@ test('native achievement replay serializes the selected title, ID, icon and desc
   const backend = await readFile('backend/main.lua', 'utf8');
   const patch = applySteamPatches(source, backend).changes.find(change => change.before.startsWith('async TestAchievement('));
   assert.ok(patch);
-  const ctor = patch.after.match(/testTrophy=(\w+)\.(\w+)\.fromObject/);
-  const type = patch.after.match(/m_nNextTestNotificationID\+\+,(\w+)\.(\w+)\.(\w+),testTrophy/);
+  const [, ctor, type] = patch.before.match(/let \w+=(\w+)\.fromObject\(\w+\);this\.OnNotification\(this\.m_nNextTestNotificationID\+\+,(\d+),/);
   const calls = [];
-  const sandbox = { [ctor[1]]: { [ctor[2]]: { fromObject: payload => ({ serializeBinary: () => payload }) } } };
-  sandbox[type[1]] ??= {};
-  sandbox[type[1]][type[2]] = { [type[3]]: 17 };
-  const store = vm.runInNewContext(`({${patch.after}})`.replace(/\b(V|Re|st|c|ee|lt)\b/g, name => ({ V: 'Q', Re: 'Ht', st: 'steamQuery', c: 'u', ee: 'J', lt: 'Ue' })[name]), sandbox);
+  const sandbox = { [ctor]: { fromObject: payload => ({ serializeBinary: () => payload }) } };
+  const store = vm.runInNewContext(`({${patch.after}})`, sandbox);
   store.m_nNextTestNotificationID = 500;
   store.OnNotification = (...args) => calls.push(args);
   const selected = { appid: 990080, achievement_id: 'CHALLENGE_ACCEPTED', name: 'Вызов принят', description: 'Пройти все уровни испытания', image_url: 'selected-icon', achieved: true };
   await store.TestAchievement(990080, false, selected);
   assert.equal(calls.length, 1);
   assert.equal(calls[0][0], 500);
+  assert.equal(calls[0][1], Number(type));
   assert.deepEqual(calls[0][2], selected);
 });
 
@@ -194,25 +197,25 @@ test('native fullscreen query refreshes between queued achievements without chan
     let fullscreenResult = false;
     let requests = 0;
     const queryEnabled = [];
-    const predicate = patched.match(/function (\w+)\((\w+)\)\{return globalThis\.__trophyStyles\?\.notification\?\.displayAlone[\s\S]*?displayToastAlone===!0\)\}/)[0];
-    const start = patched.indexOf('BAnyToastDisplayAlone(');
+    const predicate = patched.match(/function (\w+)\((\w+)\)\{return globalThis\.PLUGIN_LIST\?\.\["local\.trophy-styles"\]\?\.notification\?\.displayAlone[\s\S]*?displayToastAlone===!0\)\}/)[0];
+    const start = patched.search(/BAnyToastDisplayAlone\(\w+\)\{/);
     const methods = patched.slice(start, patched.indexOf('ClearAllToastNotifications()', start));
     const call = patched.indexOf('.PopNextToastNotification(');
     const admissionStart = patched.lastIndexOf('function ', call);
     let admission = patched.slice(admissionStart, patched.indexOf('function ', call));
-    if (legacy) admission = admission.replace(/&&!globalThis\.__trophyStyles\?\.notification\?\.queueBlocked\?\.\(\w+\)/, '');
+    if (legacy) admission = admission.replace(/&&!globalThis\.PLUGIN_LIST\?\.\["local\.trophy-styles"\]\?\.notification\?\.queueBlocked\?\.\(\w+\)/, '');
     const name = admission.match(/^function (\w+)/)[1];
     const queryStart = patched.lastIndexOf('function ', patched.indexOf('DefaultMonitorHasFullscreenWindow', call));
     const query = patched.slice(queryStart, patched.indexOf('function ', queryStart + 9));
     const sandbox = {
-      __trophyStyles: { notification: timing }, Ue: { 1: { displayToastAlone: false } },
-      a: { useState: () => [active, fn => { active = fn(active); }], useEffect: fn => fn(), useCallback: fn => fn },
-      Q: { u6: () => false }, Ht: () => false,
-      u: { PU: () => false, lf: () => sandbox.store.m_rgNotificationToasts[0], $S: () => 0 },
-      B: { a5() {}, OU: () => 0, W_: x => x, $v: x => x },
-      s: { il: (items, item) => items.filter(value => value !== item) }, J: { wT: value => assert.ok(value) },
+      PLUGIN_LIST: { 'local.trophy-styles': { notification: timing } }, C8: { 1: { displayToastAlone: false } },
+      q: { useState: () => [active, value => { active = value; }], useRef: current => ({ current }), useEffect: fn => fn(), useCallback: fn => fn },
+      H5: () => false, Gzi: () => false, ssa: () => false, Qoa: () => null,
+      Zoa: () => sandbox.store.m_rgNotificationToasts[0],
+      U4() {}, W4: x => x,
+      ree: (items, item) => items.filter(value => value !== item), rn: value => assert.ok(value),
       SteamClient: { Window: { DefaultMonitorHasFullscreenWindow: async () => { requests++; return fullscreen; } } },
-      ze: { I: options => {
+      Ll: options => {
         queryEnabled.push(options.enabled);
         const stale = clock - updatedAt >= 5000;
         if (options.enabled && !enabledBefore && stale) {
@@ -220,10 +223,10 @@ test('native fullscreen query refreshes between queued achievements without chan
         }
         enabledBefore = options.enabled;
         return { data: fullscreenResult, isStale: stale };
-      } },
+      },
     };
-    vm.runInNewContext(`${predicate};globalThis.store=new(class {${methods}DispatchNextToast(){}SetContextRenderingToast(){}ClearAllToastNotifications(){this.m_rgNotificationToasts=[]}});${admission};${query};globalThis.admit=${name}`.replace(/\b(V|Re|st|c|ee|lt)\b/g, name => ({ V: 'Q', Re: 'Ht', st: 'steamQuery', c: 'u', ee: 'J', lt: 'Ue' })[name]), sandbox);
-    sandbox.u.Tu = sandbox.store;
+    vm.runInNewContext(`${predicate};globalThis.store=new(class {${methods}DispatchNextToast(){}SetContextRenderingToast(){}ClearAllToastNotifications(){this.m_rgNotificationToasts=[]}});${admission};${query};globalThis.admit=${name}`, sandbox);
+    sandbox.D8 = sandbox.store;
     sandbox.store.m_mapAppOverlayToasts = new Map();
     sandbox.store.m_rgNotificationToasts = ['one', 'two', 'three'].map(notification);
     timing.setStyleEnabled(true);

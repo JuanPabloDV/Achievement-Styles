@@ -1,4 +1,26 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { readFileSync, statSync } from 'node:fs';
+import { basename, join } from 'node:path';
+
+export function resolveSteamBundle(path) {
+  if (!statSync(path).isDirectory()) return path;
+  const library = readFileSync(join(path, 'library.js'), 'utf8');
+  const chunks = new Set(library.match(/chunk~[\w-]+\.js/g));
+  for (const chunk of chunks) {
+    const file = join(path, chunk);
+    if (readFileSync(file, 'utf8').includes('async TestAchievement(')) return file;
+  }
+  throw new Error('Steam notification module missing from ' + path);
+}
+
+export function checkSteamModule(source) {
+  const result = spawnSync(process.execPath, ['--input-type=module', '--check'], {
+    input: source, encoding: 'utf8', maxBuffer: Buffer.byteLength(source) * 2 + 4096,
+  });
+  if (result.error) throw result.error;
+  if (result.status !== 0) throw new SyntaxError(result.stderr.slice(-500));
+}
 
 export function rustReplacement(template, groups) {
   let replacement = '';
@@ -15,7 +37,12 @@ export function rustReplacement(template, groups) {
   });
 }
 
-export function applySteamPatches(source, backend) {
+export function applySteamPatches(source, backend, file) {
+  if (file) {
+    const filters = [...backend.matchAll(/file = \[\[(.*?)\]\]/g)];
+    assert.equal(filters.length, 10);
+    for (const [, pattern] of filters) assert.match(basename(file), new RegExp(pattern));
+  }
   const patches = [...backend.matchAll(/find = \[\[([\s\S]*?)\]\],[\s\S]*?match = \[\[([\s\S]*?)\]\],[\s\S]*?replace = \[\[([\s\S]*?)\]\]/g)];
   assert.equal(patches.length, 10, 'Expected all ten Steam patches');
   const changes = [];
@@ -26,8 +53,7 @@ export function applySteamPatches(source, backend) {
     const before = found[0][0];
     const transform = new RegExp(match, 'g');
     assert.equal([...before.matchAll(transform)].length, 1, `Patch ${index + 1}: expected one transform`);
-    const replacement = replace.replaceAll('#{{self}}', 'globalThis.__trophyStyles');
-    const after = before.replace(transform, (...args) => rustReplacement(replacement, args));
+    const after = before.replace(transform, (...args) => rustReplacement(replace, args));
     assert.notEqual(after, before);
     changes.push({ before, after });
     result = result.replace(before, () => after);
