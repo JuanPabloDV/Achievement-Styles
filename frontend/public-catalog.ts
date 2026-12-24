@@ -121,7 +121,7 @@ function readCached(raw: unknown, appid: number, slug?: string): GameCatalog | u
       || typeof value.name !== 'string' || !Number.isFinite(value.fetchedAt)
       || Date.now() - value.fetchedAt > 7 * 86400000 || value.fetchedAt > Date.now() + 60000
       || !Array.isArray(value.trophies) || !value.trophies.length || value.trophies.length > 5000
-      || !value.matches || typeof value.matches !== 'object' || Array.isArray(value.matches)) return;
+      || !value.matches || typeof value.matches !== 'object' || Array.isArray(value.matches) || !Object.keys(value.matches).length) return;
     for (const trophy of value.trophies) {
       if (!trophy || typeof trophy.strID !== 'string' || typeof trophy.strName !== 'string' || typeof trophy.description !== 'string'
         || !['bronze', 'silver', 'gold', 'platinum'].includes(trophy.grade)
@@ -149,7 +149,10 @@ async function searchCatalogCandidates(name: string, slug?: string) {
   const originalName = name.replace(/[™®]/g, '').trim();
   const searchName = originalName.normalize('NFKC').replace(/[‘’ʼ]/g, "'").replace(/[‐‑–—]/g, '-');
   const baseName = stripEdition(searchName);
-  const queries = [...new Set([searchName, originalName, baseName, baseName.split(/\s+/).slice(0, 1).join(' ')])].filter(query => query.length >= 2);
+  const series = name.split(/[™®]/, 1)[0].trim();
+  const fallback = baseName.replace(/^(?:the|an|a)\s+/i, '').split(/\s+/)[0];
+  const queries = [...new Set([searchName, originalName, baseName, series, fallback])]
+    .filter(query => query.length >= 2 && !/^(?:the|an)$/i.test(query));
   let candidates: CatalogCandidate[] = [];
   for (const query of queries) {
     const found = parseCandidates(await backend.searchPublicPs5Games(query.slice(0, 200)));
@@ -177,9 +180,11 @@ async function fetchGameCatalog(appid: number, slug?: string): Promise<GameCatal
   const base = { version: 2 as const, appid, gameId: '', name: steam.name, source: '', fetchedAt: Date.now(), trophies: [], matches: {}, candidates };
   if (!chosen) return { ...base, kind: candidates.length ? 'choose' : 'missing' };
   const trophies = parsePublicTrophies(await backend.getPublicPs5Page(chosen.slug, ''), chosen.slug);
+  const matches = buildPublicMatches(steam.achievements, trophies);
+  if (!Object.keys(matches).length) return { ...base, kind: candidates.length > 1 ? 'choose' : 'missing' };
   rarityRequests.set(chosen.slug, Promise.resolve(trophies));
   const result: GameCatalog = { ...base, kind: 'ready', gameId: chosen.slug, name: chosen.name,
-    source: `${catalogHost}/game/view/${chosen.slug}`, trophies, matches: buildPublicMatches(steam.achievements, trophies), candidates: [] };
+    source: `${catalogHost}/game/view/${chosen.slug}`, trophies, matches, candidates: [] };
   await backend.writePublicPs5Cache(appid, JSON.stringify(result)).catch(() => false);
   if (slug) requests.set(`${appid}:`, Promise.resolve(result));
   return result;

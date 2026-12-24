@@ -254,6 +254,29 @@ test('public lookup discovers a game outside the bundle, prefers PS5 over PS4 an
   }, { saved });
 });
 
+test('a trademark inside the game title does not hide the remaster behind an empty cached match', async () => {
+  await host(async page => {
+    const result = await page.evaluate(async html => {
+      const previous = await window.catalog.loadGameCatalog(1145360);
+      window.backend.readPublicPs5Cache = async () => JSON.stringify({ ...previous, appid: 2531310, matches: {} });
+      window.backend.getPublicSteamAchievements = async () => html;
+      const queries = [];
+      window.backend.searchPublicPs5Games = async query => {
+        queries.push(query);
+        return { success: true, data: query === 'The Last of Us' ? [
+          { platform: 8, display_title: 'The Last of Us™ Part I', sort_title: 'part-i' },
+          { platform: 4, display_title: 'The Last of Us™ Part II', sort_title: 'part-ii' },
+          { platform: 8, display_title: 'The Last of Us™ Part II Remastered', sort_title: 'part-ii-remastered' },
+        ] : [] };
+      };
+      return { catalog: await window.catalog.loadGameCatalog(2531310), queries };
+    }, steamPage(2531310, 'The Last of Us™ Part II Remastered'));
+    assert.equal(result.catalog.gameId, 'part-ii-remastered');
+    assert.equal(Object.keys(result.catalog.matches).length, 3);
+    assert.equal(result.queries.includes('The'), false);
+  });
+});
+
 test('Spider-Man 2 discovery accepts the current Steam schema and keeps sequels separate', async () => {
   await host(async page => {
     const result = await page.evaluate(async html => {
