@@ -12,6 +12,28 @@ const layout = await import(`data:text/javascript;base64,${Buffer.from(compiled.
 const monitor = { m_usable: { m_nLeft: 0, m_nTop: 0, m_nWidth: 1920, m_nHeight: 1080 }, m_flDPI: 1.5 };
 const sample = { data: { className: 'trophy-styles-test-toast' } };
 
+test('popup size scales each style and stays fixed for visible notifications', () => {
+  try {
+    for (const [style, width, height] of [['ps5', 680, 136], ['ps4', 554, 100], ['xbox', 672, 294]]) {
+      layout.updatePresentation('notificationStyle', style);
+      for (const percent of [50, 60, 75, 90, 100, 110, 125]) {
+        const key = style + percent;
+        const toast = { data: { className: 'trophy-styles-test-toast', contentClassName: key } };
+        layout.updatePresentation('popupSize', percent);
+        const scale = percent / 100;
+        const expected = { width: Math.ceil(width * scale), height: Math.ceil(height * scale) };
+        assert.deepEqual(layout.desktopSize(toast), expected);
+        layout.updatePresentation('popupSize', percent === 100 ? 50 : 100);
+        assert.deepEqual(layout.desktopSize(toast), expected);
+        assert.equal(layout.popupScale(key), scale);
+      }
+    }
+  } finally {
+    layout.updatePresentation('popupSize', 100);
+    layout.updatePresentation('notificationStyle', 'ps5');
+  }
+});
+
 test('all corners respect usable monitor bounds and bottom stacks grow upward', () => {
   const screen = { m_usable: { m_nLeft: -1920, m_nTop: -100, m_nWidth: 1920, m_nHeight: 1080 } };
   const first = { data: { className: 'trophy-styles-test-toast' } };

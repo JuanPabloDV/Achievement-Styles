@@ -15,7 +15,6 @@ export function useNotificationPreferences() {
   const [raritySource, setRaritySource] = usePluginConfig<RaritySource>('raritySource');
   const [popupCorner, setPopupCorner] = usePluginConfig<PopupCorner>('popupCorner');
   const [popupDuration, setPopupDuration] = usePluginConfig<PopupDuration>('popupDuration');
-  const [popupSize, setPopupSize] = usePluginConfig<PopupSize>('popupSize');
   const [showProgress, setShowProgress] = usePluginConfig<boolean>('showProgress');
   const [enabled, setEnabled] = usePluginConfig<boolean>('enabled');
   const [notificationStyle, setNotificationStyle] = usePluginConfig<NotificationStyleSelection>('notificationStyle');
@@ -26,7 +25,7 @@ export function useNotificationPreferences() {
   return {
     matchPlayStation, setMatchPlayStation, language, setLanguage,
     subtitleMode, setSubtitleMode, raritySource, setRaritySource,
-    popupCorner, setPopupCorner, popupDuration, setPopupDuration, popupSize, setPopupSize,
+    popupCorner, setPopupCorner, popupDuration, setPopupDuration,
     showProgress, setShowProgress, enabled, setEnabled,
     notificationStyle, setNotificationStyle, completionEnabled, setCompletionEnabled,
     soundVolume, saveSoundVolume, saveXboxColor, soundStatus,
@@ -49,7 +48,7 @@ export function NotificationSettings({
   const {
     matchPlayStation, setMatchPlayStation, language, setLanguage,
     subtitleMode, setSubtitleMode, raritySource, setRaritySource,
-    popupCorner, setPopupCorner, popupDuration, setPopupDuration, popupSize, setPopupSize,
+    popupCorner, setPopupCorner, popupDuration, setPopupDuration,
     showProgress, setShowProgress, enabled, setEnabled,
     notificationStyle, setNotificationStyle, completionEnabled, setCompletionEnabled,
     soundVolume, saveSoundVolume, saveXboxColor, soundStatus,
@@ -77,10 +76,7 @@ export function NotificationSettings({
           { data: 'top-right', label: t('Top right') }, { data: 'top-left', label: t('Top left') },
           { data: 'bottom-right', label: t('Bottom right') }, { data: 'bottom-left', label: t('Bottom left') },
         ]} onChange={option => { updatePresentation('popupCorner', option.data); void setPopupCorner(option.data); }} /></Field>}
-      <Field label={t('Popup size')} childrenLayout="below"><Dropdown
-        selectedOption={popupSizes.includes(Number(popupSize) as PopupSize) ? Number(popupSize) : 100}
-        rgOptions={popupSizes.map(size => ({ data: size, label: size === 100 ? '100% (default)' : `${size}%` }))}
-        onChange={option => { updatePresentation('popupSize', option.data); void setPopupSize(option.data); }} /></Field>
+      <PopupSizeField />
       <Field label={t('Content and timing')} />
       <ToggleField label={t('Game progress in notifications')} description={t('Show the number of earned achievements on notifications.')}
         checked={showProgress === true} onChange={value => { updatePresentation('showProgress', value); void setShowProgress(value); }} />
@@ -142,6 +138,6 @@ export function PopupSizeField() {
   const [popupSize, setPopupSize] = usePluginConfig<PopupSize>('popupSize');
   return <Field label={t('Popup size')} childrenLayout="below"><Dropdown
     selectedOption={popupSizes.includes(Number(popupSize) as PopupSize) ? Number(popupSize) : 100}
-    rgOptions={popupSizes.map(size => ({ data: size, label: size === 100 ? '100% (default)' : `${size}%` }))}
+    rgOptions={popupSizes.map(size => ({ data: size, label: size === 100 ? t('100% (default)') : `${size}%` }))}
     onChange={option => { updatePresentation('popupSize', option.data); void setPopupSize(option.data); }} /></Field>;
 }

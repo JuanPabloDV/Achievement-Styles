@@ -15,7 +15,7 @@ test('packed frontend opens settings without router components and ignores the r
   const messages = [];
   const reads = [];
   const subscriptions = new Map();
-  const config = new Map(Object.entries({ showProgress: false, gameProfiles: '{}', enabled: true, notificationStyle: 'ps4', xboxColor: '#107c10', matchPlayStation: false, trophyGrade: 'gold', completionPlatinum: true, language: 'en', subtitleMode: 'description', raritySource: 'steam', popupCorner: 'top-right', popupDuration: 'auto', soundVolume: 100 }));
+  const config = new Map(Object.entries({ showProgress: false, gameProfiles: '{}', enabled: true, notificationStyle: 'ps4', xboxColor: '#107c10', matchPlayStation: false, trophyGrade: 'gold', completionPlatinum: true, language: 'en', subtitleMode: 'description', raritySource: 'steam', popupCorner: 'top-right', popupDuration: 'auto', popupSize: 100, soundVolume: 100 }));
   const played = [];
   class Audio {
     constructor(uri) { this.uri = uri; }

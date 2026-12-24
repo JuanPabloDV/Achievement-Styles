@@ -61,6 +61,8 @@
   "Achievement percentage": "Відсоток гравців із досягненням",
   "{percent} of players earned this achievement ({source}).": "{percent} гравців отримали це досягнення ({source}).",
   "Do not show": "Не показувати",
+  "Popup size": "Розмір сповіщення",
+  "100% (default)": "100% (за замовчуванням)",
   "Popup position": "Розташування сповіщення",
   "Top right": "Вгорі праворуч",
   "Top left": "Вгорі ліворуч",

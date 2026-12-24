@@ -220,6 +220,12 @@ test('settings open with a live preview and everyday preferences without debug c
     await page.getByRole('option', { name: 'PS4', exact: true }).click();
     assert.equal(await settings.locator('[data-notification-style]').getAttribute('data-notification-style'), 'ps4');
     assert.equal(await settings.getByText('Achievement percentage', { exact: true }).count(), 0);
+    await settings.getByRole('button', { name: 'PS4', exact: true }).click();
+    await page.getByRole('option', { name: 'Xbox Series X|S', exact: true }).click();
+    assert.equal(await settings.locator('[data-notification-style]').getAttribute('data-notification-style'), 'xbox');
+    await settings.getByRole('button', { name: '100% (default)', exact: true }).click();
+    await page.getByRole('option', { name: '75%', exact: true }).click();
+    assert.deepEqual(await page.evaluate(() => window.configWrites.at(-1)), ['popupSize', 75]);
     await page.setViewportSize({ width: 360, height: 800 });
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
   });
@@ -374,7 +380,7 @@ test('debug selection uses global statistics even when all client percentages ar
     await page.getByRole('button', { name: 'Choose an achievement', exact: true }).click();
     await page.getByRole('option', { name: /Ачивка 0/ }).click();
     await page.waitForFunction(() => typeof window.releaseSteamPercentages === 'function');
-    await page.locator('.host-dropdown').last().getByRole('button').first().click();
+    await page.getByRole('button', { name: /Ачивка 0/ }).click();
     await page.getByRole('option', { name: /Ачивка 1/ }).click();
     await page.evaluate(() => window.releaseSteamPercentages());
     await page.locator('[data-rarity-source="steam"]').filter({ hasText: '21.9%' }).waitFor();
@@ -750,7 +756,7 @@ test('changing achievements discards a pending source report and allows checking
     await page.getByRole('button', { name: 'Check sources', exact: true }).click();
     await page.getByRole('button', { name: 'Checking sources…', exact: true }).waitFor();
     await showSection(page, 'Preview');
-    await page.locator('.host-dropdown').last().getByRole('button').first().click();
+    await page.getByRole('button', { name: /Ачивка 0/ }).click();
     await page.getByRole('option', { name: /Ачивка 1/ }).click();
     await page.evaluate(() => window.finishOldMenuCheck());
     await showSources(page);
@@ -758,7 +764,7 @@ test('changing achievements discards a pending source report and allows checking
     await page.getByRole('button', { name: 'Check sources', exact: true }).click();
     await page.getByText('Displayed percentage: Steam · 0.0%', { exact: true }).waitFor();
     await showSection(page, 'Preview');
-    await page.locator('.host-dropdown').last().getByRole('button').first().click();
+    await page.getByRole('button', { name: /Ачивка 1/ }).click();
     await page.getByRole('option', { name: /Ачивка 0/ }).click();
     await showSources(page);
     await page.getByRole('button', { name: 'Check sources', exact: true }).click();
